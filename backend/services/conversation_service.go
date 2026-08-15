@@ -92,7 +92,6 @@ func CreatePrivateConversation(
 }
 
 func GetUserConversations(userID string) ([]models.Conversation, error) {
-
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return nil, errors.New("invalid user ID")
@@ -109,6 +108,22 @@ func GetUserConversations(userID string) ([]models.Conversation, error) {
 
 	if result.Error != nil {
 		return nil, errors.New("failed to fetch conversations")
+	}
+
+	// Get latest message for every conversation
+	for i := range conversations {
+		var latestMessage models.Message
+
+		result := database.DB.
+			Where("conversation_id = ?", conversations[i].ID).
+			Order("created_at DESC").
+			First(&latestMessage)
+
+		if result.Error == nil {
+			conversations[i].LatestMessage = &latestMessage
+		} else if !errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return nil, errors.New("failed to fetch latest message")
+		}
 	}
 
 	return conversations, nil

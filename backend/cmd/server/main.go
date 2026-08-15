@@ -3,9 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
-
 	"github.com/gin-gonic/gin"
-
 	"whatsapp-clone/database"
 	"whatsapp-clone/middleware"
 	"whatsapp-clone/models"
@@ -13,12 +11,44 @@ import (
 	"whatsapp-clone/websocket"
 )
 
+func CORSMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+
+		c.Writer.Header().Set(
+			"Access-Control-Allow-Origin",
+			"http://localhost:3000",
+		)
+
+		c.Writer.Header().Set(
+			"Access-Control-Allow-Credentials",
+			"true",
+		)
+
+		c.Writer.Header().Set(
+			"Access-Control-Allow-Headers",
+			"Origin, Content-Type, Accept, Authorization",
+		)
+
+		c.Writer.Header().Set(
+			"Access-Control-Allow-Methods",
+			"GET, POST, PUT, DELETE, OPTIONS",
+		)
+
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+
+		c.Next()
+	}
+}
+
 func main() {
 
 	// Connect to PostgreSQL
 	database.ConnectDB()
 
-	// Run database migrations
+	// Database migrations
 	err := database.DB.AutoMigrate(
 		&models.User{},
 		&models.Conversation{},
@@ -31,11 +61,17 @@ func main() {
 		log.Fatal("Failed to migrate database:", err)
 	}
 
-	log.Println("Database migration completed successfully 🚀")
+	log.Println(
+		"Database migration completed successfully 🚀",
+	)
 
-	// Create Gin router
+	// Create router
 	router := gin.Default()
 
+	// CORS
+	router.Use(CORSMiddleware())
+
+	// Create WebSocket hub
 	hub := websocket.NewHub()
 
 	go hub.Run()
@@ -50,13 +86,19 @@ func main() {
 	// API v1
 	api := router.Group("/api/v1")
 
-	// Authentication routes
+	// Auth
 	routes.RegisterAuthRoutes(api)
+
+	// Users
 	routes.RegisterUserRoutes(api)
+
+	// Conversations
 	routes.RegisterConversationRoutes(api)
+
+	// Messages
 	routes.RegisterMessageRoutes(api)
 
-	// Protected routes
+	// Protected test route
 	protected := api.Group("/protected")
 
 	protected.Use(middleware.AuthMiddleware())
@@ -71,14 +113,19 @@ func main() {
 		})
 	})
 
+	// WebSocket
 	ws := api.Group("/ws")
 
 	ws.GET("", websocket.HandleWebSocket(hub))
 
-	// Start server
-	log.Println("Server running on http://localhost:8080")
+	log.Println(
+		"Server running on http://localhost:8080",
+	)
 
 	if err := router.Run(":8080"); err != nil {
-		log.Fatal("Failed to start server:", err)
+		log.Fatal(
+			"Failed to start server:",
+			err,
+		)
 	}
 }
